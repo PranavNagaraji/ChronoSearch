@@ -7,6 +7,9 @@ build/
 out/
 *.tsbuildinfo
 
+# Uploaded documents stored by the API
+uploads/
+
 # Logs
 logs
 *.log

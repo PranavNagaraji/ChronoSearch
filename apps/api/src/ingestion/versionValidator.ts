@@ -16,7 +16,14 @@ export function validateVersionCollection(documents: ValidatedDocumentVersion[])
     }
 }
 
-export function validateNewVersion(candidate: ValidatedDocumentVersion, existingDocuments: ValidatedDocumentVersion[]): void {
+export interface VersionInterval {
+    documentId: string;
+    versionId: string;
+    validFrom: string;
+    validUntil: string | null;
+}
+
+export function validateNewVersion(candidate: VersionInterval, existingDocuments: VersionInterval[]): void {
     for (const existing of existingDocuments) {
         if (candidate.documentId === existing.documentId && intervalsOverlap(candidate, existing)) {
             throw new Error(

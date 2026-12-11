@@ -13,6 +13,8 @@ Semantic similarity alone measures topical relevance. It does not determine whet
 - Generates evidence-grounded answers with requested evidence and source attribution; abstains when no evidence remains valid for the requested date.
 - Retries selected transient Gemini HTTP errors up to three times after the initial attempt during answer generation.
 - Includes separate retrieval and answer evaluation scripts.
+- Provides a chat interface where you upload documents (`.txt`, `.md`, `.pdf`, `.docx`, or ChronoSearch `.json`) with a validity period, ask questions as of any date, and see which document versions each answer used.
+- Stores uploaded originals on disk with their metadata in PostgreSQL, and lists, downloads, and deletes document versions.
 
 ## Architecture and data flow
 
@@ -23,7 +25,10 @@ flowchart LR
   chunker -->|document text| embDoc["Gemini document embeddings<br/>EMBEDDING_MODEL"]
   embDoc -->|768-dimensional vectors| qdrant[("Qdrant<br/>chronosearch_chunks")]
 
-  browser["Next.js App Router UI"] -->|GET /health or POST /api/ask| api["Express API :3000"]
+  browser["Next.js chat UI"] -->|POST /api/ask| api["Express API :3000"]
+  browser -->|POST /api/documents upload| api
+  api -->|original file| files[("UPLOAD_DIR")]
+  api -->|extract, validate, chunk| chunker
   api --> rag["RAG pipeline"]
   rag -->|query text| embQuery["Gemini query embedding<br/>EMBEDDING_MODEL"]
   embQuery --> qdrant
@@ -34,7 +39,7 @@ flowchart LR
   generation --> rag --> api -->|JSON response| browser
 ```
 
-Ingestion is performed by API scripts, not an HTTP ingestion route. PostgreSQL stores documents, versions, validity dates, and chunk text. Qdrant stores vectors and chunk metadata. At question time, the API embeds the query, retrieves vector candidates from Qdrant, and asks PostgreSQL which candidates were valid on the target date. The validated evidence is sent to Gemini for answer generation. Because temporal filtering follows the top-10 vector search, fewer than 10 chunks (or none) may be returned.
+Documents are ingested either through the chat UI (`POST /api/documents`) or with the sample ingestion scripts. Uploads extract text from the file, validate the metadata and the validity period against the document's existing versions, chunk the text into 200-word chunks with a 30-word overlap, store the original file under `UPLOAD_DIR`, write PostgreSQL in one transaction, and then batch-embed the chunks into Qdrant. If the Qdrant step fails, the upload's PostgreSQL rows and stored file are removed. PostgreSQL stores documents, versions, validity dates, and chunk text. Qdrant stores vectors and chunk metadata. At question time, the API embeds the query, retrieves vector candidates from Qdrant, and asks PostgreSQL which candidates were valid on the target date. The validated evidence is sent to Gemini for answer generation. Because temporal filtering follows the top-10 vector search, fewer than 10 chunks (or none) may be returned.
 
 ## Technology stack
 
@@ -61,19 +66,23 @@ Ingestion is performed by API scripts, not an HTTP ingestion route. PostgreSQL s
     │       ├── config/             # PostgreSQL and Qdrant clients
     │       ├── evaluation/         # Retrieval and answer evaluation scripts
     │       ├── generation/         # Evidence-grounded Gemini answer generation
-    │       ├── ingestion/          # JSON validation, version checks, chunking, ingestion
+    │       ├── ingestion/          # Validation, text extraction, version checks, chunking, uploads
     │       ├── repositories/       # PostgreSQL and Qdrant access
     │       ├── retrieval/          # Semantic retrieval and temporal validation
+    │       ├── routes/             # /api/documents upload, list, download, delete
     │       ├── scripts/            # Collection and sample-data utilities
+    │       ├── storage/            # Uploaded file storage on disk
     │       ├── embeddings.ts       # Gemini embedding requests
     │       ├── gemini.ts           # Gemini client
     │       ├── rag.ts              # Retrieval and generation orchestration
-    │       └── server.ts           # Express health and question-answering routes
+    │       └── server.ts           # Express app and routes
     │   ├── package.json
     │   ├── package-lock.json
     │   └── tsconfig.json
     └── web/
         ├── app/                    # Next.js page, layout, and styles
+        ├── components/             # Chat window, composer, upload dialog, document sidebar
+        ├── lib/                    # API client, chat history, answer parsing
         ├── package.json
         ├── package-lock.json
         ├── next.config.ts
@@ -111,6 +120,10 @@ GEMINI_API_KEY=your-gemini-api-key
 GEMINI_MODEL=your-gemini-generation-model
 # Optional; defaults to gemini-embedding-001
 EMBEDDING_MODEL=gemini-embedding-001
+# Optional; where uploaded files are stored (default: ./uploads in apps/api)
+UPLOAD_DIR=uploads
+# Optional; the web app's origin allowed by CORS (default: http://localhost:3001)
+WEB_ORIGIN=http://localhost:3001
 ```
 
 `DATABASE_URL`, `QDRANT_URL`, `QDRANT_API_KEY`, and `GEMINI_API_KEY` are read by the API configuration. Answer generation requires `GEMINI_MODEL` when evidence is available. `EMBEDDING_MODEL` is optional. The Qdrant collection must use 768-dimensional cosine vectors.
@@ -119,8 +132,10 @@ Apply these SQL files manually to the configured PostgreSQL database, in order:
 
 1. `apps/api/migrations/001_initial_schema.sql`
 2. `apps/api/migrations/002_enable_rls.sql`
+3. `apps/api/migrations/003_uploaded_files.sql`
+4. `apps/api/migrations/004_ended_version.sql`
 
-There is no migration runner. The second migration enables row-level security but does not define policies.
+There is no migration runner. The second migration enables row-level security but does not define policies. The third and fourth add the uploaded-file columns and the ended-version link that `/api/documents` needs; the sample ingestion scripts work without them.
 
 From `apps/api`, create the Qdrant collection and ingest the sample policy versions:
 
@@ -151,7 +166,11 @@ The Express API listens on `http://localhost:3000`. In a second terminal, run th
 npm run dev -- --port 3001
 ```
 
-Open `http://localhost:3001`. API CORS is configured for exactly `http://localhost:3001`; changing the web origin requires changing the CORS origin in `apps/api/src/server.ts`. The API port and CORS origin are hard-coded. No deployment configuration is included.
+Open `http://localhost:3001`. Upload a document with **📎 Upload**, the sidebar's **+ Upload**, or by dropping a file on the chat, then ask questions with the **As of** date set. API CORS allows `http://localhost:3001` unless `WEB_ORIGIN` is set. The API port is hard-coded. No deployment configuration is included.
+
+To add a new version of a document whose latest version is still open-ended, choose **New version of an existing document** and keep **End vN on the day this version starts** checked; the previous version's `validUntil` is set to the new version's `validFrom` in the same transaction. Deleting that new version later gives the previous version its period back.
+
+Chat history is kept in the browser's `localStorage`. Each question is answered on its own; earlier turns are not sent to the model.
 
 ## API reference
 
@@ -184,9 +203,23 @@ A successful HTTP 200 response has the `RagResponse` shape:
   "question": "What was the annual equipment allowance?",
   "targetDate": "2025-06-01",
   "answer": "<generated answer with evidence and source attribution>",
-  "retrievedChunks": 1
+  "retrievedChunks": 1,
+  "sources": [
+    {
+      "documentId": "remote-work-policy",
+      "versionId": "v1",
+      "title": "Remote Work Policy",
+      "source": "Company HR Policy",
+      "validFrom": "2024-01-01",
+      "validUntil": "2026-01-01",
+      "score": 0.82,
+      "chunkCount": 1
+    }
+  ]
 }
 ```
+
+`sources` lists each document version that supplied evidence, best similarity score first.
 
 The answer generator is prompted to return an answer, evidence, source, and limitations. If no temporally valid chunks are found, it returns an abstention message and `retrievedChunks` is `0`.
 
@@ -195,6 +228,44 @@ Validation and processing errors use a JSON `error` field:
 - HTTP 400 when `question` is missing, not a string, or blank: `{"error":"Question must be a non empty string."}`
 - HTTP 400 when `targetDate` is missing or not a real `YYYY-MM-DD` date: `{"error":"Target date must be a valid calendar date in YYYY-MM-DD format."}`
 - HTTP 500 when question processing fails: `{"error":"Failed to process the question. Please try again."}`
+
+### `POST /api/documents`
+
+Multipart form upload (20 MB limit) that stores the file and ingests it as a new document version.
+
+| Field | Required | Notes |
+| --- | --- | --- |
+| `file` | yes | `.txt`, `.md`, `.pdf` (text-based, not scanned), `.docx`, or a ChronoSearch version `.json` |
+| `validFrom` | yes* | `YYYY-MM-DD`, inclusive. *May come from a `.json` file instead |
+| `validUntil` | no | `YYYY-MM-DD`, exclusive. Empty means still in effect |
+| `documentId` | no | An existing document to add a version to. Omit to create a document; its ID is derived from the title |
+| `versionId` | no | Letters, digits, `_`, `.`. Defaults to the next free `vN` |
+| `title`, `source`, `publishedAt` | no | Default to the file name, `Uploaded file`, and none |
+| `closePrevious` | no | `true` to end the document's open-ended version on this version's `validFrom` |
+
+Form fields override values inside an uploaded `.json` file. Returns HTTP 201 with `{ documentId, versionId, title, source, validFrom, validUntil, chunks, characters, originalFilename, endedVersion? }`. Errors: 400 (invalid metadata), 409 (overlapping validity period, duplicate version, or a file that was already uploaded), 413 (too large), 415 (unsupported type), 422 (no extractable text), 502 (embedding or Qdrant failure, after rollback).
+
+### `GET /api/documents`
+
+Returns `{ "documents": [...] }`: each document with its versions (validity, chunk count, and original file metadata).
+
+### `GET /api/documents/:documentId/versions/:versionId/file`
+
+Downloads the original uploaded file. Returns 404 for versions ingested by the sample scripts.
+
+### `DELETE /api/documents/:documentId/versions/:versionId`
+
+Removes the version's vectors from Qdrant, then its PostgreSQL rows (and the document row when no versions remain), then its stored file. Returns 404 if the version does not exist, otherwise HTTP 200:
+
+```json
+{
+  "documentId": "remote-work-policy",
+  "versionId": "v3",
+  "reopenedVersion": { "versionId": "v2", "validUntil": null }
+}
+```
+
+If the deleted version was uploaded with `closePrevious=true`, the version it ended is reopened: it gets the deleted version's end date (open-ended if the deleted version was), provided it still ends exactly where the deleted version started. Deleting a middle version therefore lets the earlier version cover the gap up to the next one. `reopenedVersion` is `null` when nothing was reopened.
 
 ## Temporal behavior example
 
@@ -224,6 +295,8 @@ The latest successful run compiled TypeScript successfully, passed all 7 retriev
 ## Limitations and future improvements
 
 Current limitations include the top-10 candidate search before temporal filtering, a seven-case evaluation dataset, manual database migrations, and separate PostgreSQL/Qdrant writes that are not atomic. The sample ingestion script is not designed as a repeatable upsert.
+
+Uploads and deletes are not protected by authentication: anyone who can reach the API can add or remove documents. Scanned PDFs are rejected because there is no OCR. Uploaded files are stored on the API server's local disk.
 
 Authentication, deployment configuration, production monitoring, and evaluation over a broader document set are possible future improvements; they are not implemented in this repository.
 
