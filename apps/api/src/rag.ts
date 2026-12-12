@@ -1,6 +1,8 @@
 import { retrieveTemporalChunks } from "./retrieval/temporalRetrieval.js";
 import type { RetrievedChunk } from "./retrieval/temporalRetrieval.js";
 import { generateAnswer } from "./generation/answerGenerator.js";
+import { buildCitations } from "./generation/citations.js";
+import type { Citation } from "./generation/citations.js";
 
 /** One document version that supplied evidence for an answer. */
 export interface AnswerSource {
@@ -21,6 +23,10 @@ export interface RagResponse {
     answer: string;
     retrievedChunks: number;
     sources: AnswerSource[];
+    /** Retrieved chunks numbered as the [n] markers in the answer. */
+    citations: Citation[];
+    /** Markers in the answer that match no retrieved chunk (should be empty). */
+    unknownRefs: number[];
 }
 
 /** Groups retrieved chunks by document version, best score first. */
@@ -61,11 +67,17 @@ export async function answerQuestion(
         targetDate,
         chunks,
     );
+    const { citations, unknownRefs } = buildCitations(chunks, answer);
+    if (unknownRefs.length > 0) {
+        console.warn(`Answer cited unknown refs: ${unknownRefs.join(", ")}`);
+    }
     return {
         question,
         targetDate,
         answer,
         retrievedChunks: chunks.length,
         sources: summarizeSources(chunks),
+        citations,
+        unknownRefs,
     };
 }
