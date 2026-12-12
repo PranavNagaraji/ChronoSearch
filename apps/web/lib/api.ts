@@ -20,6 +20,23 @@ export interface RagResponse {
   retrievedChunks: number;
   /** Missing when talking to an API version from before sources were added. */
   sources?: AnswerSource[];
+  /** Retrieved chunks numbered as the [n] markers in the answer. */
+  citations?: Citation[];
+  unknownRefs?: number[];
+}
+
+export interface Citation {
+  ref: number;
+  chunkId: string;
+  documentId: string;
+  versionId: string;
+  title: string;
+  source: string;
+  validFrom: string;
+  validUntil: string | null;
+  text: string;
+  score: number;
+  cited: boolean;
 }
 
 export interface VersionSummary {
@@ -143,14 +160,9 @@ export function versionFileUrl(documentId: string, versionId: string): string | 
   return `${API_URL}/api/documents/${encodeURIComponent(documentId)}/versions/${encodeURIComponent(versionId)}/file`;
 }
 
-/** Formats a validity interval, e.g. "2024-01-01 → 2026-01-01" or "2026-01-01 → now". */
+/** "2024-01-01 → 2026-01-01", or "2026-01-01 → open" when still in force. */
 export function formatValidity(validFrom: string, validUntil: string | null): string {
-  return `${validFrom} → ${validUntil ?? "open-ended"}`;
-}
-
-/** True when the date (YYYY-MM-DD) falls in [validFrom, validUntil). */
-export function isValidOn(date: string, validFrom: string, validUntil: string | null): boolean {
-  return validFrom <= date && (validUntil === null || date < validUntil);
+  return `${validFrom} → ${validUntil ?? "open"}`;
 }
 
 /** Today's local date as YYYY-MM-DD. Call only in the browser. */

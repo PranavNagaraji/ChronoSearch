@@ -3,19 +3,20 @@
 import { useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
 import { ACCEPTED_FILE_TYPES } from "@/lib/api";
+import { formatLong } from "@/lib/timeline";
+import { ArrowUpIcon, PaperclipIcon } from "./icons";
 
 interface ComposerProps {
   targetDate: string;
-  onTargetDateChange: (date: string) => void;
   onSend: (question: string) => void;
   onAttach: (file: File) => void;
   busy: boolean;
 }
 
-export function Composer({ targetDate, onTargetDateChange, onSend, onAttach, busy }: ComposerProps) {
+export function Composer({ targetDate, onSend, onAttach, busy }: ComposerProps) {
   const [question, setQuestion] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
-  const canSend = !busy && question.trim().length > 0 && targetDate.length > 0;
+  const canSend = !busy && question.trim().length > 0;
 
   function submit(event?: FormEvent) {
     event?.preventDefault();
@@ -32,29 +33,27 @@ export function Composer({ targetDate, onTargetDateChange, onSend, onAttach, bus
   }
 
   return (
-    <form
-      onSubmit={submit}
-      className="rounded-2xl border border-zinc-300 bg-white p-2 shadow-sm focus-within:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900"
-    >
+    <form onSubmit={submit} className="rounded-sm border border-rule-strong bg-raised has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-accent">
       <label htmlFor="question" className="sr-only">
-        Your question
+        Question
       </label>
       <textarea
         id="question"
         value={question}
         onChange={(event) => setQuestion(event.target.value)}
         onKeyDown={handleKeyDown}
-        placeholder="Ask about your documents…"
+        placeholder="What did the policy say about…"
         rows={2}
-        className="field-sizing-content max-h-48 min-h-12 w-full resize-none bg-transparent px-2 py-1.5 outline-none"
+        className="field-sizing-content max-h-48 min-h-14 w-full resize-none bg-transparent px-4 pt-3 pb-1 text-[15px] leading-6 text-ink outline-none placeholder:text-ink-3"
       />
-
-      <div className="flex flex-wrap items-center gap-2 px-1 pt-1">
+      <div className="flex items-center gap-3 px-2 pb-2">
         <input
           ref={fileInput}
           type="file"
           accept={ACCEPTED_FILE_TYPES}
           className="hidden"
+          aria-hidden="true"
+          tabIndex={-1}
           onChange={(event) => {
             const file = event.target.files?.[0];
             if (file) onAttach(file);
@@ -64,29 +63,21 @@ export function Composer({ targetDate, onTargetDateChange, onSend, onAttach, bus
         <button
           type="button"
           onClick={() => fileInput.current?.click()}
-          className="rounded-lg px-2.5 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
-          title="Upload a document (.txt, .md, .pdf, .docx, .json)"
+          className="inline-flex items-center gap-1.5 rounded-sm px-2 py-1.5 text-xs font-medium text-ink-2 hover:bg-sunk hover:text-ink"
         >
-          📎 Upload
+          <PaperclipIcon width={14} height={14} />
+          Attach
         </button>
-
-        <label className="flex items-center gap-1.5 text-sm text-zinc-600 dark:text-zinc-300">
-          As of
-          <input
-            type="date"
-            value={targetDate}
-            onChange={(event) => onTargetDateChange(event.target.value)}
-            required
-            className="rounded-md border border-zinc-300 bg-transparent px-2 py-1 dark:border-zinc-700"
-          />
-        </label>
-
+        <span className="hidden truncate font-mono text-[11px] text-ink-3 sm:inline">
+          answering as of {formatLong(targetDate)} · Enter to ask, Shift+Enter for a new line
+        </span>
         <button
           type="submit"
           disabled={!canSend}
-          className="ml-auto rounded-lg bg-zinc-900 px-4 py-1.5 text-sm font-medium text-white disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900"
+          className="ml-auto inline-flex items-center gap-1.5 rounded-sm bg-ink px-3 py-1.5 text-sm font-medium text-paper hover:bg-ink-2 disabled:opacity-35 disabled:hover:bg-ink"
         >
-          {busy ? "Searching…" : "Send"}
+          {busy ? "Reading…" : "Ask"}
+          {!busy && <ArrowUpIcon width={14} height={14} />}
         </button>
       </div>
     </form>

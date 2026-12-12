@@ -1,26 +1,47 @@
-import type { AnswerSource } from "./api";
+import type { AnswerSource, Citation } from "./api";
 
+/** One entry in the conversation log. */
 export type ChatMessage =
-  | { id: string; role: "user"; text: string; targetDate: string }
+  | { id: string; role: "question"; text: string; targetDate: string }
   | {
       id: string;
-      role: "assistant";
+      role: "answer";
+      /** The question this answers, for the evidence panel heading. */
+      question: string;
       text: string;
       targetDate: string;
       retrievedChunks: number;
       sources: AnswerSource[];
+      citations: Citation[];
     }
-  | { id: string; role: "system"; text: string; tone: "info" | "error" };
+  | { id: string; role: "notice"; text: string; tone: "info" | "error" };
 
-const STORAGE_KEY = "chronosearch.chat.v1";
+export type AnswerMessage = Extract<ChatMessage, { role: "answer" }>;
+
+const STORAGE_KEY = "chronosearch.log.v2";
 const MAX_STORED_MESSAGES = 200;
+
+function isMessage(value: unknown): value is ChatMessage {
+  if (typeof value !== "object" || value === null) return false;
+  const { id, role, text } = value as Record<string, unknown>;
+  return (
+    typeof id === "string" &&
+    typeof text === "string" &&
+    (role === "question" || role === "answer" || role === "notice")
+  );
+}
 
 export function loadMessages(): ChatMessage[] {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as ChatMessage[]) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(isMessage).map((message) =>
+      message.role === "answer"
+        ? { ...message, citations: message.citations ?? [], sources: message.sources ?? [] }
+        : message,
+    );
   } catch {
     return [];
   }
@@ -28,10 +49,7 @@ export function loadMessages(): ChatMessage[] {
 
 export function saveMessages(messages: ChatMessage[]): void {
   try {
-    window.localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify(messages.slice(-MAX_STORED_MESSAGES)),
-    );
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(messages.slice(-MAX_STORED_MESSAGES)));
   } catch {
     // Storage can be full or disabled; history is a convenience only.
   }
