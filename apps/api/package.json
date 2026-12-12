@@ -8,8 +8,10 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
-    "test:unit": "tsx src/ingestion/extractText.test.ts && tsx src/ingestion/uploadMetadata.test.ts && tsx src/storage/fileStore.test.ts",
-    "evaluate": "tsx src/evaluation/evaluateRetrieval.ts && tsx src/evaluation/evaluateAnswers.ts"
+    "test:unit": "tsx src/generation/citations.test.ts && tsx src/ingestion/chunker.test.ts && tsx src/ingestion/temporal.test.ts && tsx src/ingestion/versionValidator.test.ts && tsx src/ingestion/loader.test.ts && tsx src/ingestion/extractText.test.ts && tsx src/ingestion/uploadMetadata.test.ts && tsx src/storage/fileStore.test.ts",
+    "evaluate": "tsx src/evaluation/evaluateRetrieval.ts && tsx src/evaluation/evaluateAnswers.ts",
+    "test:e2e": "tsx src/e2e/liveApi.e2e.ts",
+    "typecheck": "tsc --noEmit"
   },
   "keywords": [],
   "author": "",

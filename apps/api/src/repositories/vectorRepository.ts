@@ -3,9 +3,9 @@ import { qdrant } from "../config/vectorStore.js";
 import { embedDocument, embedDocuments, embedQuery } from "../embeddings.js";
 import type { DocumentChunk } from "../ingestion/types.js";
 
-const COLLECTION_NAME = "chronosearch_chunks";
+export const COLLECTION_NAME = "chronosearch_chunks";
 
-function createPointId(chunkId: string): string {
+export function createPointId(chunkId: string): string {
     const hash = createHash("sha256")
         .update(chunkId)
         .digest("hex")
