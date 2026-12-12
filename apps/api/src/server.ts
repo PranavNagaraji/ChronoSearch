@@ -4,11 +4,12 @@ import { answerQuestion } from "./rag.js";
 import { documentsRouter, uploadErrorHandler } from "./routes/documents.js";
 
 const app = express();
-const PORT = 3000;
+const PORT = Number(process.env.PORT ?? 3000);
 
 app.use(
     cors({
-        origin: process.env.WEB_ORIGIN ?? "http://localhost:3001",
+        // One origin, or several separated by commas.
+        origin: (process.env.WEB_ORIGIN ?? "http://localhost:3001").split(",").map((origin) => origin.trim()),
     })
 );
 
