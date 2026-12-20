@@ -1,26 +1,163 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+ * ChronoSearch "Archive" design tokens.
+ * The default Tailwind palette, radii and shadows are removed on purpose:
+ * only the tokens below exist, so every colour in the UI comes from here.
+ */
+@theme {
+  --color-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+
+  --radius-sm: 3px;
+  --radius-full: 9999px;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-paper: var(--paper);
+  --color-raised: var(--paper-raised);
+  --color-sunk: var(--paper-sunk);
+  --color-rule: var(--rule);
+  --color-rule-strong: var(--rule-strong);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --color-scrim: var(--scrim);
+
+  --font-serif: var(--font-fraunces), Georgia, "Times New Roman", serif;
+  --font-sans: var(--font-plex-sans), "Segoe UI", system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, Consolas, monospace;
+}
+
+:root {
+  color-scheme: light;
+  --paper: #f5f1e8;
+  --paper-raised: #fbf9f4;
+  --paper-sunk: #ece6d9;
+  --rule: #d8d0bf;
+  --rule-strong: #b3a891;
+  --ink: #1d1b17;
+  --ink-2: #4b463e;
+  --ink-3: #655e51;
+  --accent: #9c3d1b;
+  --accent-soft: #f1dfd3;
+  --on-accent: #fbf9f4;
+  --good: #2f5d45;
+  --good-soft: #dce7da;
+  --bad: #a1261c;
+  --bad-soft: #f5dad5;
+  --scrim: rgb(29 27 23 / 0.45);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    color-scheme: dark;
+    --paper: #16140f;
+    --paper-raised: #1e1b16;
+    --paper-sunk: #110f0b;
+    --rule: #37322a;
+    --rule-strong: #5a5244;
+    --ink: #eee7d9;
+    --ink-2: #cfc6b4;
+    --ink-3: #a59c89;
+    --accent: #e0895e;
+    --accent-soft: #3a2418;
+    --on-accent: #16140f;
+    --good: #8cc2a0;
+    --good-soft: #1d2d23;
+    --bad: #f08a7e;
+    --bad-soft: #3a1a16;
+    --scrim: rgb(0 0 0 / 0.6);
   }
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "kern", "liga";
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+/* In the base layer so an element can opt out with a utility, as the
+   composer's textarea does (its whole box shows focus instead). */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+/* Small caps label used for section headings and metadata. */
+.label {
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+/* Native range input styled as the "as of" timeline handle. */
+.time-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 28px;
+  background: transparent;
+  cursor: pointer;
+}
+.time-range::-webkit-slider-runnable-track {
+  height: 1px;
+  background: var(--rule-strong);
+}
+.time-range::-moz-range-track {
+  height: 1px;
+  background: var(--rule-strong);
+}
+.time-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 3px;
+  height: 22px;
+  margin-top: -11px;
+  background: var(--accent);
+  border: 0;
+  border-radius: 1px;
+}
+.time-range::-moz-range-thumb {
+  width: 3px;
+  height: 22px;
+  background: var(--accent);
+  border: 0;
+  border-radius: 1px;
+}
+
+dialog::backdrop {
+  background: var(--scrim);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .reading-rule {
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    background-size: 40% 100%;
+    background-repeat: no-repeat;
+    animation: reading 1.4s ease-in-out infinite;
+  }
+  @keyframes reading {
+    from { background-position: -40% 0; }
+    to { background-position: 140% 0; }
+  }
 }

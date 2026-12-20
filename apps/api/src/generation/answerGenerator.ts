@@ -39,10 +39,17 @@ retrieved for the requested date.
 4. Answer directly and concisely.
 5. Attribute factual claims to the available source and version metadata.
 
-# OUTPUT FORMAT
-Answer: <direct answer>
+# CITATIONS
+- Every evidence record has a numeric "ref".
+- Put the matching marker, such as [1] or [2], directly after each factual
+  claim in the Answer and Evidence sections.
+- Cite only refs that appear in the supplied evidence, and only for claims
+  that record supports. Never invent a ref.
 
-Evidence: <supporting facts from the supplied records>
+# OUTPUT FORMAT
+Answer: <direct answer with [n] markers>
+
+Evidence: <supporting facts from the supplied records with [n] markers>
 
 Source: <document title, version, and source>
 
@@ -78,8 +85,10 @@ export async function generateAnswer(
     if (!model)
         throw new Error("GEMINI_MODEL is not configured");
 
-    const evidence = chunks.map((chunk) => (
+    // ref numbers match the citations returned by answerQuestion (1-based, same order).
+    const evidence = chunks.map((chunk, index) => (
         {
+            ref: index + 1,
             title: chunk.title,
             source: chunk.source,
             versionId: chunk.versionId,

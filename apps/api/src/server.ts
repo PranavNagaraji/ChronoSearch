@@ -1,17 +1,21 @@
 import express from "express";
 import cors from "cors";
 import { answerQuestion } from "./rag.js";
+import { documentsRouter, uploadErrorHandler } from "./routes/documents.js";
 
 const app = express();
-const PORT = 3000;
+const PORT = Number(process.env.PORT ?? 3000);
 
 app.use(
     cors({
-        origin: "http://localhost:3001",
+        // One origin, or several separated by commas.
+        origin: (process.env.WEB_ORIGIN ?? "http://localhost:3001").split(",").map((origin) => origin.trim()),
     })
 );
 
 app.use(express.json());
+
+app.use("/api/documents", documentsRouter);
 
 app.get("/health", (req, res) => {
     res.json({
@@ -59,6 +63,8 @@ app.post("/api/ask", async (req, res) => {
         });
     }
 });
+
+app.use(uploadErrorHandler);
 
 app.listen(PORT, () => {
     console.log(`ChronoSearch API running at http://localhost:${PORT}`);
